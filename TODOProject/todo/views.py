@@ -39,6 +39,13 @@ def signup(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+@api_view(['POST'])
+def logout(request):
+    request.user.auth_token.delete()
+
+    return Response({"detail": "Successfully logged out."}, status=status.HTTP_200_OK)
+
+
 @api_view(['GET'])
 def get_users(request):
     user = User.objects.all()
@@ -58,7 +65,7 @@ def todos(request):
     if request.method == 'GET':
         queryset = Todo.objects.filter(owner=request.user)
 
-        todo_filter = TODOFilter(request.GET, queryset = queryset)
+        todo_filter = TODOFilter(request.GET, queryset=queryset)
         queryset = todo_filter.qs
 
         ordering = OrderingFilter()

@@ -6,7 +6,8 @@ user_patterns = [
     path('signup/', views.signup, name='signup'),
     path('login/', views.login, name='login'),
     path('get/', views.get_users, name='get_users'),
-    path('get_info/', views.get_user_info, name='get_user_info')
+    path('get_info/', views.get_user_info, name='get_user_info'),
+    path('logout/', views.logout, name='logout')
 ]
 
 urlpatterns = [
