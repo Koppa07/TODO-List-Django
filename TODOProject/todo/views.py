@@ -4,19 +4,22 @@ from rest_framework.permissions import AllowAny
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.authtoken.models import Token
+from rest_framework.filters import OrderingFilter
 
 from django.shortcuts import get_object_or_404
 from django.contrib.auth.models import User
 
 from .pagination import TodoPagination
-from .serializers import UserRegistrationSerializer, UserSerializer, TODOSerializer, TODOCreateSerializer
+from .serializers import UserRegistrationSerializer, UserSerializer, TODOSerializer, TODOCreateSerializer, \
+    TODOUpdateSerializer
 from .models import Todo
+from .filterAndSorting import TODOFilter, TODOOrdering
 
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def login(request):
-    user = get_object_or_404(User, email=request.data['email'])
+    user = get_object_or_404(User, username=request.data['username'])
 
     if not user.check_password(request.data['password']):
         return Response({'detail': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
@@ -37,11 +40,6 @@ def signup(request):
 
 
 @api_view(['GET'])
-def test_token(request):
-    return Response('Passed for {}'.format(request.user.username))
-
-
-@api_view(['GET'])
 def get_users(request):
     user = User.objects.all()
 
@@ -50,49 +48,54 @@ def get_users(request):
 
 
 @api_view(['GET'])
-def get_todos(request):
-    todos = Todo.objects.filter(owner=request.user)
-
-    paginator = TodoPagination()
-    result_page = paginator.paginate_queryset(todos, request)
-
-    serializer = TODOSerializer(result_page, many=True)
-    return paginator.get_paginated_response(serializer.data)
-
-
-@api_view(['POST'])
-def create_todo(request):
-    serializer = TODOCreateSerializer(data=request.data)
-    if serializer.is_valid():
-        serializer.save(owner=request.user)
-        return Response({'todo': serializer.data}, status=status.HTTP_201_CREATED)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-@api_view(['GET'])
-def get_todo_by_id(request, pk):
-    todo = get_object_or_404(Todo, id=pk, owner=request.user)
-
-    serializer = TODOSerializer(todo)
+def get_user_info(request):
+    serializer = UserSerializer(request.user)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-@api_view(['DELETE'])
-def delete_todo(request, pk):
+@api_view(['GET', 'POST'])
+def todos(request):
+    if request.method == 'GET':
+        queryset = Todo.objects.filter(owner=request.user)
+
+        todo_filter = TODOFilter(request.GET, queryset = queryset)
+        queryset = todo_filter.qs
+
+        ordering = OrderingFilter()
+        queryset = ordering.filter_queryset(request, queryset, TODOOrdering())
+
+        paginator = TodoPagination()
+        result_page = paginator.paginate_queryset(queryset, request)
+
+        serializer = TODOSerializer(result_page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
+    if request.method == 'POST':
+        serializer = TODOCreateSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(owner=request.user)
+            return Response({'todo': serializer.data}, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'DELETE'])
+def todo_detail(request, pk):
     todo = get_object_or_404(Todo, id=pk, owner=request.user)
-    todo.delete()
-    return Response(status=status.HTTP_204_NO_CONTENT)
 
+    if request.method == 'GET':
+        serializer = TODOSerializer(todo)
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
-@api_view(['PUT'])
-def modify_todo(request, pk):
-    todo = get_object_or_404(Todo, id=pk)
+    if request.method == 'PUT':
+        if todo.owner != request.user:
+            raise PermissionDenied('You do not have permission to modify this task')
 
-    if todo.owner != request.user:
-        raise PermissionDenied('You do not have permission to modify this task')
+        serializer = TODOUpdateSerializer(todo, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    serializer = TODOCreateSerializer(todo, data=request.data)
-    if serializer.is_valid():
-        serializer.save()
-        return Response(serializer.data)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    if request.method == 'DELETE':
+        todo.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

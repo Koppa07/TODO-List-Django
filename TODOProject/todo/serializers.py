@@ -6,9 +6,14 @@ from . import models
 
 
 class UserSerializer(serializers.ModelSerializer):
+    todos_count = serializers.SerializerMethodField()
+
     class Meta(object):
         model = User
-        fields = '__all__'
+        fields = ['id', 'username', 'email', 'todos_count']
+
+    def get_todos_count(self, obj):
+        return obj.todos_list.count()
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
@@ -36,7 +41,14 @@ class TODOSerializer(serializers.ModelSerializer):
         model = models.Todo
         fields = ['id', 'title', 'description', 'completed']
 
+
 class TODOCreateSerializer(serializers.ModelSerializer):
     class Meta(object):
         model = models.Todo
         fields = ['title', 'description']
+
+
+class TODOUpdateSerializer(serializers.ModelSerializer):
+    class Meta(object):
+        model = models.Todo
+        fields = ['title', 'description', 'completed']
